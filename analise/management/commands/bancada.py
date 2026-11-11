@@ -130,7 +130,7 @@ class Command(BaseCommand):
     def precisao(self, pol, rotulos, emo, preds_emo):
         from sklearn.metrics import f1_score
 
-        self.stdout.write(self.style.MIGRATE_HEADING("\n== precisão (modelo de produção, int8)"))
+        self.stdout.write(self.style.MIGRATE_HEADING(f"\n== precisão ({bertimbau_onnx.caminho_pesos().name})"))
         y = [r for _, r in pol]
         por_classe = f1_score(y, rotulos, labels=CLASSES, average=None, zero_division=0)
         self.stdout.write(f"polaridade  F1 macro {por_classe.mean():.3f}  ("
