@@ -43,12 +43,23 @@ def verificar(nome):
             raise ModeloNaoTreinado(f"sem {caminho_pesos(destino)} — rode manage.py exportar_onnx")
 
 
+def texto_emocoes(mapper, texto):
+    """Só a parte de segurança do mapper (controle, HTML, URL, prompt injection) e espaços.
+
+    A redução de ruído (`?!?!` -> `?`, `nossaaaa` -> `nossaa`) apaga o sinal da surpresa: no
+    BRIGHTER, surpresa 0,35 -> 0,28 e F1 macro 0,503 -> 0,494 (medido em 2026-11-11). Na
+    polaridade ela não muda nada (0,768 com e sem), então lá o mapper completo fica.
+    """
+    return " ".join(mapper.sanitizar_texto(texto).split())
+
+
 def classificar_conversas(ids, nome=PADRAO, apenas_nao_classificadas=False, lote=LOTE_MENSAGENS, mapper=None):
     """Classifica as mensagens do USUÁRIO das conversas dadas. Devolve quantas foram.
 
     Paginação por pk em vez de list(qs): a memória fica em `lote` mensagens. Os textos passam
-    pelo ConversaIAMapper (sanitização e redução de ruído); mensagem que o mapper resolve por
-    atalho não vai ao modelo de polaridade, mas vai ao de emoções.
+    pelo ConversaIAMapper: completo na polaridade, só a parte de segurança nas emoções
+    (`texto_emocoes`). Mensagem que o mapper resolve por atalho não vai ao modelo de polaridade,
+    mas vai ao de emoções.
     """
     mapper = mapper or ConversaIAMapper()
     com_emocoes = nome == PADRAO
@@ -76,7 +87,8 @@ def classificar_conversas(ids, nome=PADRAO, apenas_nao_classificadas=False, lote
         atualizados = ["rotulo_pred", "score"]
         if com_emocoes:
             emocoes, probs = modelo_emocoes().prever(
-                [{"anterior": mapper.mapear_texto(i.mensagem.anterior), "texto": i.texto_otimizado} for i in itens])
+                [{"anterior": texto_emocoes(mapper, m.anterior), "texto": texto_emocoes(mapper, m.texto)}
+                 for m in mensagens])
             for m, e, p in zip(mensagens, emocoes, probs):
                 m.emocoes_pred, m.emocoes_score = e, p
             atualizados += ["emocoes_pred", "emocoes_score"]

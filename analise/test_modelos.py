@@ -407,3 +407,13 @@ class ClassificadorTest(TestCase):
         with patch("analise.classificador.caminho_pesos", side_effect=so_polaridade):
             with self.assertRaisesRegex(ModeloNaoTreinado, "existe.onnx"):
                 verificar("bertimbau")
+
+
+class TextoEmocoesTest(TestCase):
+    def test_mantem_enfase_e_remove_o_que_e_inseguro(self):
+        from .classificador import texto_emocoes
+        from .mappers.ia_mapper import ConversaIAMapper
+
+        t = texto_emocoes(ConversaIAMapper(), "nossaaaa?!?!   <b>veja</b> https://x.com/a​")
+        self.assertEqual(t, "nossaaaa?!?! veja [URL]")  # ênfase fica; HTML, URL e invisível saem
+        self.assertEqual(texto_emocoes(ConversaIAMapper(), None), "")

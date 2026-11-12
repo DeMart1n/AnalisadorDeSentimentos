@@ -30,6 +30,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connections
 
 from analise.avaliacao import CLASSES, carregar_dados, split_congelado
+from analise.classificador import texto_emocoes
 from analise.avaliacao_emocoes import carregar_emocoes, metricas, split_emocoes
 from analise.mappers.ia_mapper import ConversaIAMapper
 from analise.models import EMOCOES
@@ -91,7 +92,8 @@ class Command(BaseCommand):
         _, teste_pol = split_congelado(carregar_dados())
         pol = [(mapper.mapear_texto(t), r) for _, t, r in _amostra(teste_pol, opts["amostra"])]
         testes_emo = {k: v for k, v in split_emocoes(carregar_emocoes()).items() if k.startswith("teste")}
-        emo = {k: [{"anterior": mapper.mapear_texto(e["anterior"]), "texto": mapper.mapear_texto(e["texto"]),
+        # mesmo pré-processamento da produção (classificador.py)
+        emo = {k: [{"anterior": texto_emocoes(mapper, e["anterior"]), "texto": texto_emocoes(mapper, e["texto"]),
                     "y": e["y"]} for e in _amostra(v, opts["amostra"])] for k, v in testes_emo.items()}
         if not pol or not emo:
             raise CommandError("sem conjunto de teste de polaridade ou de emoções no banco")
