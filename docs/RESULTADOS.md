@@ -14,6 +14,12 @@ Metodologia, hiperparâmetros e limitações do dado em [TREINAMENTO.md](TREINAM
 | 2. TF-IDF + LR | 0,735 | 0,559 | 0,756 | segundos |
 | 3. BERTimbau (1 época) | **0,764** | 0,600 | 0,790 | 46 min em MPS |
 
+> **Atualização (13/10 e 11/11/2026):** o BERTimbau foi retreinado em 13/10 (1 época, 71,1 min em
+> MPS) e tem **F1 macro 0,768 · F1 neutro 0,605 · acurácia 0,789** — +3,4 pontos sobre o TF-IDF.
+> É o modelo de `models/metricas.json` e o que roda em produção, em int8 via ONNX (0,768 na
+> bancada; fp32 0,769). A tabela e a análise abaixo são da primeira rodada (0,764) e continuam
+> valendo na leitura qualitativa.
+
 Suporte por classe no teste: positivo 4.689, negativo 4.785, neutro 3.141.
 
 ## Leitura principal

@@ -1,79 +1,78 @@
 # Relatório do Sistema — Visão Geral
 
-Data do levantamento: 2026-09-09. Base: código em `main` (`a1ac1ae`), `db.sqlite3` local e
-`models/metricas.json`.
+Data do levantamento: 2026-11-12. Base: branch `feat/emocoes-pipeline` (PR #8), `db.sqlite3`
+local, `models/metricas.json`, `models/metricas_emocoes.json` e a bancada.
 
-Projeto: classificação de sentimento (`positivo | negativo | neutro`) por mensagem em conversas
-de atendimento, com indicadores de trajetória da conversa. Entregável duplo: um web app
-(Django + Next) e um artigo científico sobre o custo/benefício de cada degrau de modelo.
+Projeto: classificação de cada mensagem do cliente em conversas de atendimento em **polaridade**
+(`positivo | negativo | neutro`) e **emoções** (alegria, raiva, tristeza, medo, surpresa, nojo),
+com indicadores de trajetória da conversa. Entregável duplo: um web app (Django + Next) e um
+artigo científico sobre o custo/benefício de cada degrau de modelo.
 
 ## Módulos
 
 | Módulo | Documento | Estado |
 |---|---|---|
-| Frontend | [01-FRONTEND.md](01-FRONTEND.md) | **não iniciado** (0 arquivos) |
-| Backend | [02-BACKEND.md](02-BACKEND.md) | **funcional** — 4 endpoints, importação, indicadores, 26 testes |
-| Modelo IA | [03-MODELO-IA.md](03-MODELO-IA.md) | **concluído para v1** — 3 degraus treinados e comparados por McNemar |
+| Frontend | [01-FRONTEND.md](01-FRONTEND.md) | **funcional** — 5 telas, emoções incluídas; telas novas ainda não vistas no navegador |
+| Backend | [02-BACKEND.md](02-BACKEND.md) | **funcional** — 9 endpoints, JWT, classificação assíncrona (Celery), 197 testes |
+| Polaridade | [03-MODELO-IA.md](03-MODELO-IA.md) | **fechado para a v1** — 3 degraus comparados por McNemar; BERTimbau 0,768 |
+| Emoções | [04-MODELO-EMOCOES.md](04-MODELO-EMOCOES.md) | **fechado para a v1** — em produção; BRIGHTER 0,503 |
 
 ## Mapa em uma tela
 
 ```
-[ Next.js — NÃO EXISTE ]
-        ↓ HTTP/JSON
+Next.js (frontend/)  login · dashboard · conversas · conversa · upload
+        ↓ HTTP/JSON + JWT
 Django (app único `analise`)
-  views.py ──> importacao.py    CSV/JSON → banco, transação atômica
+  views.py ──> importacao.py    CSV/JSON → anonimização → banco, transação atômica
            ──> tasks.py         group Celery em lotes de 50 → workers (Redis)
-                        └─> classificador.py BERTimbau int8 via ONNX, cache por worker
+                        └─> classificador.py
+                              mapper → BERTimbau int8 (polaridade) + BERTimbau int8 (emoções)
            ──> indicadores.py   trajetória da conversa, calculada por consulta
-           ──> avaliacao.py     split por conversa, F1 macro, McNemar
                     ↓
-              modelos/  lexico → classico → bertimbau
-                    ↓
-      SQLite (db.sqlite3, 16 MB)  +  models/bertimbau/ (436 MB)
+      SQLite ou Postgres  +  models/bertimbau/, models/emocoes/
 ```
 
 ## Números do projeto
 
 | | |
 |---|---|
-| Linhas de Python (app + projeto) | 1.167 |
-| Arquivos de frontend | 0 |
-| Endpoints | 4 |
-| Testes | 26, todos em `analise/tests.py` |
-| Conversas no banco | 63.073 |
-| Modelos comparados | 3 |
-| F1 macro do melhor degrau | 0,764 (BERTimbau, 1 época) |
+| Endpoints | 9 (+ `/api/docs` e `/api/openapi.yaml`) |
+| Telas | 5 |
+| Testes | 197 |
+| Conversas no banco | 88.321 (63.071 b2w/olist, 25.248 BRIGHTER + GoEmotions-PT, 2 de chat de teste) |
+| Mensagens classificadas em produção no banco local | 3 (polaridade), 0 (emoções) |
+| Polaridade, BERTimbau | F1 macro 0,768 (teste de 12.615 reviews) |
+| Emoções, BRIGHTER | F1 macro 0,503 (teto de um LLM: 0,651) |
+| Pipeline (1 processo) | p50 19 ms, ~43 msg/s, 612 MB; ~95 msg/s com 4 processos |
 
 ## Progresso contra a spec
-
-A ordem de execução da [SPEC.md](../../SPEC.md) §9:
 
 | # | Passo | Estado |
 |---|---|---|
 | 1 | Importação + models + carga da base pública | ✅ |
 | 2 | Baselines léxico e TF-IDF com avaliação | ✅ |
 | 3 | Fine-tune BERTimbau + McNemar | ✅ |
-| 4 | API dos 4 endpoints | ✅ |
-| 5 | Frontend Next, 4 telas | ❌ não iniciado |
-| 6 | Indicadores de sessão na UI | ⚠️ calculados no backend, sem UI |
-| 7 | Artigo | ❌ não iniciado |
+| 4 | API | ✅ (9 endpoints, JWT, assíncrona) |
+| 5 | Frontend Next | ✅ 5 telas |
+| 6 | Indicadores de sessão na UI | ✅ (com valores fixos de exemplo em parte da tela de conversa) |
+| — | Emoções (fora da spec original) | ✅ treinado, em produção e no front |
+| 7 | Artigo | ❌ não iniciado no repositório |
 
-## Pendências transversais (ordenadas por custo/benefício)
+## O que falta para a versão final
 
-1. **Reexecutar `avaliar --modelos lexico classico bertimbau --salvar`.** O `metricas.json` em
-   disco tem só léxico e clássico; a API serve um comparativo incompleto e a matriz de confusão
-   do BERTimbau não existe em lugar nenhum de forma reprodutível. Custo: uma execução.
-2. **Reclassificar o banco.** Das 63.078 mensagens gravadas, apenas **3** têm `rotulo_pred`.
-   `GET /api/metricas` devolve hoje `{"negativo": 2, "positivo": 1}` — detalhe em
-   [02-BACKEND.md](02-BACKEND.md).
-3. **Frontend.** É o bloqueio inteiro do passo 5–6.
-4. **Conjunto de teste anotado pelo grupo.** Único item que ataca a limitação central do dado
-   (ver [03-MODELO-IA.md](03-MODELO-IA.md) §Limitações). O mais caro.
+**Bloqueia deploy:**
 
-## Divergências entre documentação e código encontradas neste levantamento
+1. **Segredos no código.** `SECRET_KEY` está no `settings.py` e o `JWT_SECRET_KEY` cai nela sem
+   variável de ambiente: quem lê o repositório assina um token de ADMIN. `DEBUG = True` e
+   `ALLOWED_HOSTS = []` também estão fixos.
+2. **Leitura sem login.** `GET /conversas`, `/conversas/<id>` e `/metricas` não exigem token.
 
-| Onde | Documentado | Real |
-|---|---|---|
-| `docs/ARQUITETURA.md` | "31 testes" | 26 (`grep -c "def test_"`) |
-| `docs/API.md`, exemplo de `/api/metricas` | distribuição com 63k mensagens | 3 mensagens classificadas; o número documentado é o de `rotulo_real`, não de `rotulo_pred` |
-| `SPEC.md` §3 | treino em `scripts/train.py` | é comando de gerenciamento `treinar_bertimbau` |
+**Bloqueia afirmar o desempenho no caso de uso:**
+
+3. **Número no atendimento real.** A polaridade foi medida em reviews e as emoções em redes
+   sociais. Há 2 mensagens de chat anotadas; o alvo são ~200 (`anotacao anotar`, ~40 min).
+4. **Banco local não classificado.** Rodar a análise com BERTimbau sobre as bases para o
+   dashboard mostrar dados reais.
+
+**Qualidade conhecida, aceitável para v1:** neutro na polaridade (F1 0,605); medo, surpresa e
+nojo nas emoções (F1 0,22–0,38 no BRIGHTER); valores fixos e botões sem ação na tela de conversa.

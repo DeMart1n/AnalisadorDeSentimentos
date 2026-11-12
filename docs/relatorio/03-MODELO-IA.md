@@ -1,7 +1,8 @@
 # Módulo Modelo IA
 
-**Estado: concluído para a v1.** Os três degraus da escada estão implementados, treinados no
-mesmo conjunto e comparados por McNemar. É a parte do projeto que entrega o resultado
+**Estado: concluído para a v1 (12/11/2026).** Os três degraus da escada estão implementados, treinados no
+mesmo conjunto e comparados por McNemar; o BERTimbau (0,768) roda em produção em int8 via ONNX,
+junto com o modelo de emoções ([04-MODELO-EMOCOES.md](04-MODELO-EMOCOES.md)). É a parte do projeto que entrega o resultado
 científico sozinha — o web app é a camada de apresentação em cima disso.
 
 Metodologia completa em [docs/TREINAMENTO.md](../TREINAMENTO.md); números e análise de erro em
@@ -141,6 +142,12 @@ neutro 3.141.
 | 1. Léxico | 0,489 | 0,321 | 0,499 | zero |
 | 2. TF-IDF + LR | 0,735 | 0,559 | 0,756 | segundos |
 | 3. BERTimbau (1 época) | **0,764** | 0,600 | 0,790 | 46 min em MPS |
+
+> **Atualização (13/10 e 11/11/2026):** o BERTimbau foi retreinado em 13/10 (1 época, 71,1 min em
+> MPS) e tem **F1 macro 0,768 · F1 neutro 0,605 · acurácia 0,789** — +3,4 pontos sobre o TF-IDF.
+> É o modelo de `models/metricas.json` e o que roda em produção, em int8 via ONNX (0,768 na
+> bancada; fp32 0,769). A tabela e a análise abaixo são da primeira rodada (0,764) e continuam
+> valendo na leitura qualitativa.
 
 ### Leitura principal — o ganho do transformer é pequeno perto do que ele custa
 

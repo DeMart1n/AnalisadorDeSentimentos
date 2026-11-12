@@ -107,6 +107,12 @@ Regras de avaliação, valem para os três:
 | 2. TF-IDF + LR | 0.735 | 0.56 | 0.76 |
 | 3. BERTimbau (1 época) | **0.764** | 0.60 | 0.79 |
 
+> **Atualização (13/10 e 11/11/2026):** o BERTimbau foi retreinado em 13/10 (1 época, 71,1 min em
+> MPS) e tem **F1 macro 0,768 · F1 neutro 0,605 · acurácia 0,789** — +3,4 pontos sobre o TF-IDF.
+> É o modelo de `models/metricas.json` e o que roda em produção, em int8 via ONNX (0,768 na
+> bancada; fp32 0,769). A tabela e a análise abaixo são da primeira rodada (0,764) e continuam
+> valendo na leitura qualitativa.
+
 McNemar: todos os pares com p < 0.0001 — as três diferenças se sustentam estatisticamente.
 
 Treino do BERTimbau: 1 época, batch 32, max_len 128, lr 2e-5, MPS em M4 Air 16GB, 46 min.

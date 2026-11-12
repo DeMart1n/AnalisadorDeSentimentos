@@ -190,7 +190,7 @@ chat_100,3,sistema,URA Bot,Protocolo finalizado: 2026100,Mariana Souza,119999988
 
 ## `POST /api/conversas/analisar`
 
-Enfileira a classificação de sentimento das mensagens de usuário (`positivo | negativo | neutro`) das conversas previamente importadas. `application/json`. **CSRF desativado** (`@csrf_exempt`).
+Enfileira a classificação das mensagens de usuário das conversas previamente importadas. Com `bertimbau` (o padrão), cada mensagem recebe **polaridade** (`positivo | negativo | neutro`) e **emoções** (`alegria`, `raiva`, `tristeza`, `medo`, `surpresa`, `nojo`; nenhuma = neutro). `lexico` e `classico` só fazem polaridade e servem de comparação. `application/json`. **CSRF desativado** (`@csrf_exempt`).
 
 **Assíncrono.** A requisição só divide as conversas em lotes de 50 e os coloca na fila (Celery + Redis). Quem classifica são os workers, e a resposta volta em dezenas de milissegundos com um `tarefa_id`. O progresso fica em `GET /api/conversas/analisar/<tarefa_id>`. Cada worker lê do banco no máximo 256 mensagens por vez, então a memória dele não cresce com o tamanho da base.
 
@@ -200,15 +200,15 @@ Enfileira a classificação de sentimento das mensagens de usuário (`positivo |
 |---|---|---|---|---|
 | `fonte` | condicional | string | `null` | Identificador da base a ser analisada (obrigatório se não informar `conversa_ids`) |
 | `conversa_ids` | condicional | array[int] | `null` | Lista específica de IDs das conversas (obrigatório se não informar `fonte`) |
-| `modelo` | não | string | `"lexico"` | Modelo a utilizar: `"lexico"`, `"classico"` ou `"bertimbau"` |
-| `apenas_nao_classificadas` | não | boolean | `true` | Se `true`, classifica apenas mensagens pendentes (`rotulo_pred is null`). Se `false`, reclassifica tudo |
+| `modelo` | não | string | `"bertimbau"` | `"bertimbau"` (polaridade + emoções), `"lexico"` ou `"classico"` (só polaridade). O padrão vem de `STANDARD_MODEL` |
+| `apenas_nao_classificadas` | não | boolean | `true` | Se `true`, classifica só as pendentes: sem polaridade ou, com `bertimbau`, sem emoções (base classificada antes das emoções ganha as emoções). Se `false`, reclassifica tudo |
 
 ### Payload de exemplo
 
 ```json
 {
   "fonte": "piloto",
-  "modelo": "lexico",
+  "modelo": "bertimbau",
   "apenas_nao_classificadas": true
 }
 ```
@@ -221,7 +221,7 @@ Enfileira a classificação de sentimento das mensagens de usuário (`positivo |
   "fonte": "piloto",
   "total_conversas": 2,
   "lotes": 1,
-  "modelo_utilizado": "lexico"
+  "modelo_utilizado": "bertimbau"
 }
 ```
 
@@ -230,7 +230,7 @@ Enfileira a classificação de sentimento das mensagens de usuário (`positivo |
 | 202 | Lotes enfileirados; acompanhe pelo `tarefa_id` |
 | 400 | Payload malformado, modelo inválido ou ausência de `fonte`/`conversa_ids` |
 | 404 | Nenhuma conversa encontrada para a fonte ou IDs informados |
-| 503 | BERTimbau sem `model.int8.onnx` exportado (`manage.py exportar_onnx`) ou fila (Redis) fora do ar |
+| 503 | `bertimbau` sem `model.int8.onnx` exportado em `models/bertimbau/` ou `models/emocoes/` (`manage.py exportar_onnx`), ou fila (Redis) fora do ar |
 
 ---
 
@@ -260,10 +260,11 @@ Progresso de uma classificação. Exige JWT. Consulte a cada ~2 s até `estado` 
 
 ### Pipeline de Processamento (AI Mapper)
 
-Antes da predição pelo modelo, todas as mensagens de usuário passam pelo **`ConversaIAMapper`**:
-- **Higienização e Defesa:** Remoção de caracteres de controle invisíveis (`\x00`, `\u200b`), tags HTML, neutralização de URLs longas para `[URL]` e detecção preventiva de *prompt injections* (substituídos por `[REMOVIDO]`).
-- **Otimização e Economia de Tokens:** Contração de letras repetidas em excesso (ex: `"nããão"` ➔ `"nãão"`), compressão de pontuações redundantes (`"????"` ➔ `"?"`) e múltiplos espaços.
-- **Truncamento seguro:** Limite defensivo de até 512 caracteres por mensagem.
+Antes da predição, todas as mensagens de usuário passam pelo **`ConversaIAMapper`**:
+- **Higienização e Defesa** (nos dois modelos): remoção de caracteres de controle invisíveis (`\x00`, `\u200b`), tags HTML, neutralização de URLs longas para `[URL]` e de *prompt injections* (substituídos por `[REMOVIDO]`).
+- **Redução de ruído** (só na polaridade): contração de letras repetidas (`"nããão"` ➔ `"nãão"`), compressão de pontuação redundante (`"????"` ➔ `"?"`), espaços e truncamento em 512 caracteres.
+
+O modelo de emoções recebe só a higienização: a redução de ruído apaga o sinal da surpresa (`?!?!`, `nossaaaa`) e derrubava surpresa de 0,35 para 0,28 no teste BRIGHTER. Na polaridade ela é neutra (F1 0,768 com e sem).
 
 ---
 
@@ -314,15 +315,20 @@ Conversa completa: todas as mensagens (inclusive sistema e atendente), em ordem.
   "indicadores": {"abertura": "negativo", "...": "..."},
   "mensagens": [
     {"ordem": 1, "autor": "sistema", "texto": "voce esta na fila",
-     "rotulo": null, "score": null, "rotulo_real": null},
-    {"ordem": 2, "autor": "usuario", "texto": "demorou demais",
-     "rotulo": "negativo", "score": 0.9731, "rotulo_real": "negativo"}
+     "rotulo": null, "score": null, "rotulo_real": null, "emocoes": null, "emocoes_score": null},
+    {"ordem": 2, "autor": "usuario", "texto": "demorou demais!!",
+     "rotulo": "negativo", "score": 0.9731, "rotulo_real": "negativo",
+     "emocoes": ["raiva"],
+     "emocoes_score": {"alegria": 0.0123, "raiva": 0.8714, "tristeza": 0.2210, "medo": 0.0151, "surpresa": 0.0302, "nojo": 0.0405}}
   ]
 }
 ```
 
 `rotulo` é a predição do modelo, `score` a probabilidade da classe escolhida, `rotulo_real` o
-rótulo de referência quando existe. É a rota que alimenta a timeline da tela de conversa.
+rótulo de referência quando existe. `emocoes` são as emoções acima do limiar de cada uma (`[]` =
+neutro; `null` = ainda não classificada ou classificada por `lexico`/`classico`), e
+`emocoes_score` a probabilidade de cada emoção. Mensagens de atendente e sistema nunca são
+classificadas. É a rota que alimenta a timeline e as etiquetas de emoção da tela de conversa.
 
 404 com `{"erro": "conversa não encontrada"}` se o id não existir.
 
@@ -332,26 +338,32 @@ rótulo de referência quando existe. É a rota que alimenta a timeline da tela 
 
 Duas coisas diferentes na mesma resposta:
 
-- `distribuicao` e `total_conversas` — agregados **ao vivo** do banco. `distribuicao` conta
-  `rotulo_pred` (a predição do modelo), **não** `rotulo_real`.
+- `distribuicao`, `emocoes` e `total_conversas` — agregados **ao vivo** do banco. `distribuicao`
+  conta `rotulo_pred` (a predição do modelo), **não** `rotulo_real`. `emocoes.mensagens` é quantas
+  mensagens de cliente têm emoções classificadas e `emocoes.contagem` quantas expressam cada
+  emoção; uma mensagem pode contar em várias, então a soma passa de `mensagens`.
 - `modelos` — conteúdo de `models/metricas.json`, gerado pela **última execução** de
   `manage.py avaliar --salvar`. É `null` se o arquivo não existe. Não é recalculado pela API:
   a avaliação é offline por definição.
 
-> **Estado atual do banco local:** as 63k mensagens importadas do dataset público têm
-> `rotulo_real` mas nunca passaram pelo classificador — só as 3 mensagens das conversas de
-> teste manual. A resposta real hoje é `"distribuicao": {"negativo": 2, "positivo": 1}`. O
-> exemplo abaixo é ilustrativo do formato, com o banco totalmente classificado.
+> **Estado do banco local (12/11/2026):** as bases públicas têm `rotulo_real` mas não passaram
+> pelo classificador em produção — só 3 mensagens têm `rotulo_pred` e nenhuma tem emoções. O
+> exemplo abaixo é ilustrativo do formato, com o banco classificado.
 
 ```json
 {
   "distribuicao": {"positivo": 24001, "negativo": 23408, "neutro": 15664},
+  "emocoes": {
+    "mensagens": 63073,
+    "contagem": {"alegria": 19870, "raiva": 17540, "tristeza": 6120, "medo": 1210, "surpresa": 980, "nojo": 640, "neutro": 21900}
+  },
   "total_conversas": 63073,
   "modelos": {
     "n_teste": 12615,
     "modelos": [
       {"nome": "lexico", "f1_macro": 0.4885, "matriz": [[3303,114,1272],[414,1626,2745],[1430,345,1366]]},
-      {"nome": "classico", "f1_macro": 0.7346, "matriz": [[3645,163,881],[87,4097,601],[674,673,1794]]}
+      {"nome": "classico", "f1_macro": 0.7346, "matriz": [[3645,163,881],[87,4097,601],[674,673,1794]]},
+      {"nome": "bertimbau", "f1_macro": 0.7683, "matriz": ["..."]}
     ],
     "mcnemar": [
       {"a": "lexico", "b": "classico", "acertos_so_de_a": 1343, "acertos_so_de_b": 4584,
@@ -364,9 +376,9 @@ Duas coisas diferentes na mesma resposta:
 A matriz vem sempre na ordem **positivo, negativo, neutro**, linhas = verdadeiro,
 colunas = predito.
 
-O `metricas.json` em disco hoje contém apenas **léxico e clássico** — a última execução com
-`--salvar` não incluiu o BERTimbau. Reexecutar `avaliar --modelos lexico classico bertimbau
---salvar` para o comparativo ficar completo.
+O `metricas.json` em disco tem os três degraus (léxico 0,4885, clássico 0,7345, BERTimbau
+0,7683), da avaliação de 13/10/2026. As métricas de emoções não passam pela API: ficam em
+`models/metricas_emocoes.json` (`avaliar_emocoes --salvar`) e na bancada (`manage.py bancada`).
 
 ---
 

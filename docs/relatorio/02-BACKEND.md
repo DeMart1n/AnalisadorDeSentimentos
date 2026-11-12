@@ -1,80 +1,67 @@
 # Módulo Backend
 
-**Estado: funcional.** Django 6.1, app único `analise`, 4 endpoints implementados, importação
-transacional, indicadores de sessão e a camada de avaliação. 26 testes passando.
+**Estado: funcional (12/11/2026).** Django 6.1, app único `analise`, 9 endpoints com JWT,
+importação transacional com anonimização, classificação assíncrona em workers Celery
+(polaridade + emoções, int8 via ONNX), indicadores de sessão e a camada de avaliação. 197 testes
+passando.
 
 Detalhes de design em [docs/ARQUITETURA.md](../ARQUITETURA.md); contratos em
 [docs/API.md](../API.md). Este documento é o estado verificado e o que falta.
 
 ## Composição
 
-| Arquivo | Linhas | Responsabilidade |
-|---|---|---|
-| `analise/views.py` | 99 | os 4 endpoints |
-| `analise/importacao.py` | 104 | leitura e validação de CSV/JSON |
-| `analise/avaliacao.py` | 67 | split por conversa, F1 macro, matriz, McNemar |
-| `analise/models.py` | 42 | `Conversa`, `Mensagem`, constantes de rótulo/autor |
-| `analise/mappers/ia_mapper.py` | 181 | sanitização, mitigação de prompt injection e otimização para IA |
-| `analise/classificador.py` | 45 | cache do modelo, aplicação do mapper e classificação em lote |
-| `analise/indicadores.py` | 28 | trajetória da conversa |
-| `analise/urls.py` | 10 | roteamento |
-| `analise/tests.py` | 186 | testes de regressão |
-| `analise/test_ia_mapper.py` | 127 | testes unitários do mapper para IA |
-| `management/commands/` | 196 | `importar_kaggle`, `importar_conversas`, `treinar_bertimbau`, `avaliar` |
-| `AnalisadorDeSentimentos/` | 184 | settings, urls raiz, wsgi/asgi |
+| Arquivo | Responsabilidade |
+|---|---|
+| `analise/views.py` | os endpoints |
+| `analise/auth.py`, `analise/user/`, `analise/dtos/` | JWT (login, refresh, `ADMIN`/`USER`) e validação de payloads |
+| `analise/importacao.py`, `analise/anonimizador.py` | leitura/validação de CSV/JSON e anonimização antes de gravar |
+| `analise/tasks.py` | tarefa Celery `classificar_lote` |
+| `analise/classificador.py` | cache dos modelos, mapper e classificação em lotes (polaridade + emoções) |
+| `analise/mappers/ia_mapper.py` | sanitização, mitigação de prompt injection e redução de ruído |
+| `analise/avaliacao.py`, `analise/avaliacao_emocoes.py` | split, F1, McNemar; F1 por emoção com IC |
+| `analise/indicadores.py` | trajetória da conversa |
+| `analise/modelos/` | léxico, clássico, BERTimbau (torch e ONNX), emoções (torch e ONNX) |
+| `management/commands/` | 12 comandos: importação, treino, exportação, avaliação, anotação, bancada |
+| testes | 197: `tests.py` 66, `test_api_analise.py` 47, `test_modelos.py` 41, `test_comandos.py` 31, `test_ia_mapper.py` 12 |
 
-Total: 1.167 linhas de Python. Sem DRF nem microserviço; a classificação roda em workers Celery
-com Redis como fila.
+Cerca de 5.200 linhas de Python no app. Sem DRF nem microserviço.
 
 ## Modelo de dados
 
-```
-Conversa   id, origem_id, fonte, criada_em
-           UNIQUE(fonte, origem_id)     → reimportar atualiza, não duplica
-
-Mensagem   conversa(FK), ordem, autor, texto, enviada_em,
-           rotulo_pred, score, rotulo_real
-           UNIQUE(conversa, ordem)
-           ordering = [conversa_id, ordem]
-```
+Esquema completo em [ARQUITETURA.md](../ARQUITETURA.md#modelo-de-dados): `Conversa`, `Mensagem`
+(com `rotulo_pred`/`score` e `emocoes_pred`/`emocoes_score`), `RotuloEmocao` (rótulos de
+referência das emoções, por anotador) e `Users`.
 
 `autor ∈ usuario | atendente | sistema`. **Só mensagens de `usuario` são classificadas** —
 sistema e atendente não representam o sentimento do cliente.
 
-`rotulo_real` é referência (rating do dataset ou anotação); `rotulo_pred` + `score` são a saída
-do modelo. Os dois coexistem: é o que permite avaliar sem reimportar.
+### Conteúdo real do banco (`db.sqlite3`, ~26 MB, 12/11/2026)
 
-Indicadores **não são persistidos** — calculados por consulta.
+| Fonte | Conversas | Uso |
+|---|---|---|
+| b2w | 36.000 | polaridade (treino/teste) |
+| olist | 27.071 | polaridade (treino/teste) |
+| goemotions_pt | 20.596 | emoções (treino/teste) |
+| brighter_ptbr | 4.652 | emoções (treino/teste) |
+| atendimento-real, amostra | 2 | chat de teste manual |
+| **total** | **88.321** | |
 
-### Conteúdo real do banco (`db.sqlite3`, 16 MB)
-
-| Fonte | Conversas |
-|---|---|
-| b2w | 36.000 |
-| olist | 27.071 |
-| amostra | 1 |
-| atendimento-real | 1 |
-| **total** | **63.073** |
-
-| Campo | Distribuição |
-|---|---|
-| `rotulo_real` | positivo 24.001 · negativo 23.408 · neutro 15.664 · nulo 8 |
-| `rotulo_pred` | positivo 1 · negativo 2 · **nulo 63.078** |
-
-**O banco está praticamente sem predições.** As 63k mensagens foram importadas com o rótulo de
-referência do dataset, mas nunca passaram pelo classificador — só as 3 mensagens das conversas
-de teste manual. Consequência direta em `GET /api/metricas` (abaixo). Não é bug: nada no
-código classifica em massa fora do `POST /api/upload`, e a avaliação usa `rotulo_real`, não
-`rotulo_pred`.
+**O banco local está praticamente sem predições** (3 mensagens com `rotulo_pred`, nenhuma com
+emoções). As bases foram importadas com o rótulo de referência e a avaliação usa esse rótulo,
+não a predição. Para o dashboard mostrar dados, rode a análise com BERTimbau sobre as fontes.
 
 ## API
 
-| Método | Rota | Escreve? |
+Contratos completos em [API.md](../API.md).
+
+| Método | Rota | Acesso |
 |---|---|---|
-| POST | `/api/upload` | sim — única rota que escreve |
-| GET | `/api/conversas` | não |
-| GET | `/api/conversas/<id>` | não |
-| GET | `/api/metricas` | não |
+| POST | `/api/register`, `/api/login`, `/api/refresh` | público (cadastro sempre cria `USER`) |
+| POST | `/api/upload` | `ADMIN` |
+| POST | `/api/conversas/analisar` | JWT |
+| GET | `/api/conversas/analisar/<tarefa_id>` | JWT |
+| GET | `/api/conversas`, `/api/conversas/<id>`, `/api/metricas` | **público** |
+| GET | `/api/docs`, `/api/openapi.yaml` | público |
 
 ### `POST /api/upload`
 
@@ -97,26 +84,15 @@ Comportamento que importa:
 
 ### `GET /api/conversas/<id>`
 
-Conversa completa com todas as mensagens em ordem, inclusive sistema e atendente. 404 com
-`{"erro": "conversa não encontrada"}`.
+Conversa completa com todas as mensagens em ordem, inclusive sistema e atendente; as do cliente
+trazem polaridade e emoções. 404 com `{"erro": "conversa não encontrada"}`.
 
 ### `GET /api/metricas`
 
-Duas coisas distintas na mesma resposta:
-
-- `distribuicao` + `total_conversas`: agregados **ao vivo** do banco sobre `rotulo_pred`.
-- `modelos`: conteúdo bruto de `models/metricas.json`, da última execução de
-  `avaliar --salvar`. `null` se o arquivo não existe. Não recalcula — avaliação é offline.
-
-**Estado real da resposta hoje:**
-
-```json
-{"distribuicao": {"negativo": 2, "positivo": 1}, "total_conversas": 63073,
- "modelos": {"n_teste": 12615, "modelos": ["lexico", "classico"], "mcnemar": ["lexico×classico"]}}
-```
-
-O exemplo em [docs/API.md](../API.md) mostra `{"positivo": 24001, ...}` — esses são os números
-de `rotulo_real`, não de `rotulo_pred`. A documentação está adiantada em relação ao banco.
+- `distribuicao`, `emocoes` e `total_conversas`: agregados **ao vivo** do banco sobre as
+  predições. `emocoes` conta em Python (JSONField de lista não tem `contains` no SQLite); trocar
+  por agregação no banco quando passar de milhões de mensagens.
+- `modelos`: conteúdo de `models/metricas.json` (léxico, clássico e BERTimbau, de 13/10).
 
 ## Indicadores de sessão
 
@@ -142,54 +118,41 @@ conversa real com CSAT ou anotação manual.
 `classificador.modelo()` é `@lru_cache(maxsize=2)`, padrão `bertimbau`, e vive no worker, não no
 processo web. Carregar o modelo custa segundos e cada worker atende muitos lotes; `maxsize=2`
 permite alternar entre dois degraus sem recarregar nem segurar três modelos em RAM. O
-`bertimbau` do worker é o `BertimbauOnnx` (int8, sem torch). `classificar_conversas` pagina por
-pk em lotes de 256 mensagens, então a memória não cresce com o tamanho da conversa.
+`bertimbau` do worker é o `BertimbauOnnx` (int8, sem torch), e `modelo_emocoes()` guarda o
+`EmocoesOnnx`. `classificar_conversas` pagina por pk em lotes de 256 mensagens, então a memória
+não cresce com o tamanho da conversa. Fluxo completo em
+[ARQUITETURA.md](../ARQUITETURA.md#pipeline-de-produção-classificadorclassificar_conversas).
 
 ## Comandos de gerenciamento
 
-| Comando | O quê |
-|---|---|
-| `importar_kaggle --dir <pasta> --bases b2w olist --por-classe 12000 --seed 42` | dataset público → esquema do projeto; idempotente por fonte |
-| `importar_conversas <arquivo> --fonte <nome>` | CSV/JSON do usuário → banco |
-| `treinar_bertimbau --epocas 1 --batch 32` | fine-tune offline, salva em `models/bertimbau/` |
-| `avaliar --modelos lexico classico bertimbau --salvar` | avalia os degraus no mesmo teste e grava `models/metricas.json` |
+Lista completa no [README](../../README.md#comandos-de-gerenciamento). Os dois que medem o
+sistema:
 
-## Testes
-
-`uv run manage.py test analise` — **26 testes** em `analise/tests.py`, cobrindo:
-
-| Área | Testes |
-|---|---|
-| Importação | 5 — ordenação, reimportar sem duplicar, arquivo inválido não grava nada, ordem repetida, JSON |
-| Léxico | 2 — polaridade, negação inverte |
-| Avaliação | 6 — split não vaza conversa, split determinístico, F1 e matriz, McNemar (3 casos) |
-| Registro de modelos | 3 — três degraus presentes, modelo desconhecido, interface comum |
-| Indicadores | 3 — trajetória, neutro no meio não conta, sem rótulo devolve `None` |
-| Endpoints | 7 |
-
-O BERTimbau **não é instanciado** nos testes (baixaria 436 MB de pesos); a checagem de
-interface é estática. `docs/ARQUITETURA.md` diz "31 testes" — está desatualizado.
+- `bancada` — mede o pipeline de produção sobre os testes congelados: F1 (int8), consistência
+  (duas rodadas iguais e comparação com `models/bancada/referencia.json`, que guarda o hash dos
+  pesos), latência p50/p95/p99 e vazão com 1, 2 e 4 processos. Último resultado: saídas
+  idênticas em 16.555 entradas; p50 19 ms; 43 → 70 → 95 msg/s.
+- `anotacao anotar` — anotação humana de emoções no terminal (ver
+  [04-MODELO-EMOCOES.md](04-MODELO-EMOCOES.md#3-anotação)).
 
 ## Decisões deliberadas (não são dívida acidental)
 
-- **`@csrf_exempt` no upload.** App local, single-user, sem autenticação. Religar quando entrar
-  auth ou dado real de empresa.
-- **`DEBUG = True` e `SECRET_KEY` de desenvolvimento.** Não é deploy.
+- **Sem sessão, sem CSRF.** A autenticação é por JWT no header, então `@csrf_exempt` não abre
+  brecha de CSRF.
 - **SQLite por padrão.** Com `DATABASE_HOST` definido vira Postgres (RDS); no SQLite, `timeout`
   de 20 s para os workers esperarem o lock em vez de falhar.
 - **Sem paginação por cursor.** Corte em 500; cursor entra quando doer.
 - **Inferência em fila, não na request.** Lotes de 50 conversas num `group` do Celery; workers
-  `--pool=solo` escalam com `docker compose up --scale worker=N`. 503 se não há
-  `model.int8.onnx` ou se o Redis está fora.
+  `--pool=solo` escalam com `docker compose up --scale worker=N` e `ONNX_THREADS` ≈ núcleos ÷
+  workers. 503 se falta algum `model.int8.onnx` ou se o Redis está fora.
 
 ## Riscos e pendências do backend
 
 | # | Item | Gravidade |
 |---|---|---|
-| 1 | ~~Upload reclassifica a `fonte` inteira dentro da request — `fonte=b2w` classificaria 36.000 mensagens sincronamente.~~ **Resolvido:** a classificação saiu do upload e roda em workers Celery, em lotes de 50 conversas, com status por `tarefa_id`. | ~~alta~~ resolvido |
-| 2 | Banco sem predições: `/api/metricas` serve dado vazio e a tela de dashboard não tem o que mostrar | alta |
-| 3 | `metricas.json` sem o BERTimbau — o comparativo servido pela API é incompleto | alta |
-| 4 | Sem CORS configurado; bloqueia o frontend Next | alta (quando o front começar) |
-| 5 | `GET /api/conversas` calcula indicadores em Python sobre até 500 conversas com prefetch — pesa; materializar só quando doer | média |
-| 6 | Sem filtro por rótulo na listagem, embora a spec peça na tela 2 | média |
-| 7 | Docs divergentes do código (contagem de testes, exemplo de `/api/metricas`, caminho do script de treino) | baixa |
+| 1 | `SECRET_KEY` no código e `JWT_SECRET_KEY` caindo nela: quem lê o repositório assina token de ADMIN. `DEBUG = True`, `ALLOWED_HOSTS = []` fixos | **alta — bloqueia deploy** |
+| 2 | `GET /conversas`, `/conversas/<id>` e `/metricas` sem autenticação | alta antes de expor fora da rede local |
+| 3 | Banco local sem predições: dashboard sem dados até rodar a análise | média |
+| 4 | `GET /api/conversas` calcula indicadores em Python sobre até 500 conversas | média |
+| 5 | `/metricas` conta emoções em Python | baixa (até milhões de mensagens) |
+| — | ~~Classificação síncrona no upload~~, ~~CORS~~, ~~`metricas.json` sem BERTimbau~~ | resolvidos |
