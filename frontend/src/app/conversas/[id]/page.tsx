@@ -7,6 +7,14 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, ReferenceDot } from 'recharts';
 
+const ESTILO: Record<Sentimento, { icone: string; cor: string; badge: string; ponto: string }> = {
+  positivo: { icone: 'sentiment_satisfied', cor: 'text-[#10b981]', badge: 'bg-[#ecfdf5] text-[#065f46] border-[#a7f3d0]', ponto: 'bg-[#10b981]' },
+  negativo: { icone: 'sentiment_very_dissatisfied', cor: 'text-[#ef4444]', badge: 'bg-[#fff1f2] text-[#9f1239] border-[#fecdd3]', ponto: 'bg-[#ef4444]' },
+  neutro: { icone: 'sentiment_neutral', cor: 'text-[#64748b]', badge: 'bg-surface-container text-on-surface-variant border-outline-variant', ponto: 'bg-[#64748b]' },
+};
+
+const pct = (score: number | null | undefined) => (score == null ? null : `${Math.round(score * 100)}%`);
+
 export default function DetalheConversaPage() {
   const { id } = useParams() as { id: string };
   const router = useRouter();
@@ -63,9 +71,12 @@ export default function DetalheConversaPage() {
     .filter(e => e.n > 0)
     .sort((a, b) => b.n - a.n);
 
-  const piorMensagem = indicadores?.pior_momento
-    ? userMsgs[indicadores.pior_momento - 1] 
-    : null;
+  const rotuladas = userMsgs.filter(m => m.rotulo);
+  const primeira = rotuladas[0];
+  const ultima = rotuladas[rotuladas.length - 1];
+
+  // pior_momento conta só as mensagens do cliente com rótulo (analise/indicadores.py)
+  const piorMensagem = indicadores?.pior_momento ? rotuladas[indicadores.pior_momento - 1] : null;
 
   // Dados para o Gráfico
   const chartData = userMsgs.map((msg, idx) => {
@@ -98,20 +109,7 @@ export default function DetalheConversaPage() {
                 <span className="material-symbols-outlined text-[14px]">chat</span>
                 <span className="capitalize">{fonte}</span>
               </span>
-              <span>Hoje às 14:32</span>
-              <span>•</span>
               <span>{mensagens.length} mensagens</span>
-            </div>
-            
-            <div className="flex items-center gap-3">
-              <button className="px-4 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors flex items-center gap-2 font-label-sm text-sm font-semibold">
-                <span className="material-symbols-outlined text-[18px]">picture_as_pdf</span>
-                Exportar Análise PDF
-              </button>
-              <button className="px-4 py-2 rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors flex items-center gap-2 font-label-sm text-sm font-semibold">
-                <span className="material-symbols-outlined text-[18px]">share</span>
-                Compartilhar com Gestor
-              </button>
             </div>
           </div>
 
@@ -137,18 +135,16 @@ export default function DetalheConversaPage() {
             <div className="bg-surface-container-lowest rounded-xl border border-outline-variant p-space-lg shadow-sm flex flex-col justify-between">
               <div className="flex items-center justify-between text-outline mb-2">
                 <span className="font-label-sm text-xs uppercase tracking-wider text-on-surface-variant font-bold">Sentimento Inicial</span>
-                <span className="material-symbols-outlined text-[#10b981] text-[20px]">sentiment_satisfied</span>
+                <span className={`material-symbols-outlined text-[20px] ${ESTILO[indicadores.abertura].cor}`}>{ESTILO[indicadores.abertura].icone}</span>
               </div>
-              <div className="flex items-baseline gap-2 mb-4">
-                <span className="font-display-kpi text-[32px] font-bold text-on-surface leading-none">{indicadores.abertura === 'positivo' ? '+0.82' : indicadores.abertura === 'neutro' ? '0.00' : '-0.50'}</span>
-                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#ecfdf5] text-[#065f46] border border-[#a7f3d0]`}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]"></span>
+              <div className="mb-4">
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold uppercase tracking-wider border ${ESTILO[indicadores.abertura].badge}`}>
+                  <span className={`w-2 h-2 rounded-full ${ESTILO[indicadores.abertura].ponto}`}></span>
                   {indicadores.abertura}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-outline font-medium">
-                <span className="material-symbols-outlined text-[14px]">schedule</span>
-                Mensagem #1 • Início com tom amistoso
+              <div className="text-xs text-outline font-medium">
+                1ª mensagem do cliente{pct(primeira?.score) && ` • confiança ${pct(primeira?.score)}`}
               </div>
             </div>
 
@@ -156,18 +152,19 @@ export default function DetalheConversaPage() {
             <div className="bg-surface-container-lowest rounded-xl border border-outline-variant p-space-lg shadow-sm flex flex-col justify-between">
               <div className="flex items-center justify-between text-outline mb-2">
                 <span className="font-label-sm text-xs uppercase tracking-wider text-on-surface-variant font-bold">Sentimento Final</span>
-                <span className="material-symbols-outlined text-[#ef4444] text-[20px]">sentiment_very_dissatisfied</span>
+                <span className={`material-symbols-outlined text-[20px] ${ESTILO[indicadores.encerramento].cor}`}>{ESTILO[indicadores.encerramento].icone}</span>
               </div>
-              <div className="flex items-baseline gap-2 mb-4">
-                <span className="font-display-kpi text-[32px] font-bold text-on-surface leading-none">{indicadores.encerramento === 'negativo' ? '-0.78' : indicadores.encerramento === 'positivo' ? '+0.90' : '0.00'}</span>
-                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#fff1f2] text-[#9f1239] border border-[#fecdd3]`}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#ef4444]"></span>
+              <div className="mb-4">
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold uppercase tracking-wider border ${ESTILO[indicadores.encerramento].badge}`}>
+                  <span className={`w-2 h-2 rounded-full ${ESTILO[indicadores.encerramento].ponto}`}></span>
                   {indicadores.encerramento}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-error font-medium">
-                <span className="material-symbols-outlined text-[14px]">trending_down</span>
-                Queda crítica de {Math.abs(indicadores.delta)} pontos
+              <div className={`flex items-center gap-1.5 text-xs font-medium ${indicadores.delta > 0 ? 'text-[#10b981]' : indicadores.delta < 0 ? 'text-error' : 'text-outline'}`}>
+                <span className="material-symbols-outlined text-[14px]">{indicadores.delta > 0 ? 'trending_up' : indicadores.delta < 0 ? 'trending_down' : 'trending_flat'}</span>
+                {indicadores.delta > 0 ? `Melhorou ${indicadores.delta} ${indicadores.delta === 1 ? 'nível' : 'níveis'} desde o início`
+                  : indicadores.delta < 0 ? `Piorou ${-indicadores.delta} ${indicadores.delta === -1 ? 'nível' : 'níveis'} desde o início`
+                  : 'Terminou como começou'}
               </div>
             </div>
 
@@ -179,7 +176,7 @@ export default function DetalheConversaPage() {
               </div>
               <div className="mb-4">
                 <span className="font-headline-lg text-[28px] font-bold text-on-surface leading-none capitalize block mb-1">{predominante}</span>
-                <span className="text-xs text-outline font-medium">{predominantePct}% do tempo total da sessão</span>
+                <span className="text-xs text-outline font-medium">{predominantePct}% das mensagens do cliente</span>
               </div>
               <div className="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden flex">
                 {countPos > 0 && <div style={{ width: `${(countPos/totalClassified)*100}%` }} className="bg-[#10b981] h-full"></div>}
@@ -188,25 +185,27 @@ export default function DetalheConversaPage() {
               </div>
             </div>
             
-            {/* KPI 4: Ponto de Virada */}
-            <div className="bg-[#fff1f2] rounded-xl border border-[#fecdd3] p-space-lg shadow-sm flex flex-col justify-between relative">
-              <div className="absolute top-4 right-4 text-[#ef4444] font-bold text-xs uppercase tracking-widest bg-white px-2 py-1 rounded shadow-sm">
-                Alerta !
-              </div>
-               <div className="flex items-center justify-between text-[#9f1239] mb-2">
-                <span className="font-label-sm text-xs uppercase tracking-wider font-bold">Ponto de Virada</span>
-              </div>
-              <div className="mb-4">
-                <span className="font-display-kpi text-[32px] font-bold text-[#ef4444] leading-none block mb-1">
-                  Msg #{indicadores.pior_momento || '?'}
+            {/* KPI 4: Pior Momento — alerta só se a pior mensagem for negativa */}
+            {piorMensagem?.rotulo === 'negativo' ? (
+              <div className="bg-[#fff1f2] rounded-xl border border-[#fecdd3] p-space-lg shadow-sm flex flex-col justify-between">
+                <div className="flex items-center justify-between text-[#9f1239] mb-2">
+                  <span className="font-label-sm text-xs uppercase tracking-wider font-bold">Pior Momento</span>
+                  <span className="material-symbols-outlined text-[20px] text-[#ef4444]">warning</span>
+                </div>
+                <span className="font-display-kpi text-[32px] font-bold text-[#ef4444] leading-none block mb-2">
+                  Msg #{indicadores.pior_momento}
                 </span>
-                <span className="text-xs text-[#9f1239] font-medium">às 14:38</span>
+                <p className="text-xs text-[#9f1239] font-medium border-t border-[#fecdd3] pt-2 line-clamp-2">"{piorMensagem.texto}"</p>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-[#9f1239] font-medium border-t border-[#fecdd3] pt-2">
-                <span className="material-symbols-outlined text-[14px]">hourglass_empty</span>
-                Tempo de espera de 12 min
+            ) : (
+              <div className="bg-surface-container-lowest rounded-xl border border-outline-variant p-space-lg shadow-sm flex flex-col justify-between">
+                <div className="flex items-center justify-between text-outline mb-2">
+                  <span className="font-label-sm text-xs uppercase tracking-wider text-on-surface-variant font-bold">Pior Momento</span>
+                  <span className="material-symbols-outlined text-[20px] text-[#10b981]">check_circle</span>
+                </div>
+                <span className="font-headline-lg text-[22px] font-bold text-on-surface leading-tight block">Nenhuma mensagem negativa</span>
               </div>
-            </div>
+            )}
           </section>
 
           {/* Gráfico Temporal */}
@@ -243,7 +242,7 @@ export default function DetalheConversaPage() {
                               </div>
                             )}
                             <div className="text-gray-300 italic mb-2 line-clamp-3">"{data.rawName}"</div>
-                            <div className="text-gray-400 text-xs">Timestamp: 14:38:12 (após 14 min de silêncio)</div>
+                            <div className="text-gray-400 text-xs capitalize">{data.rotulo ?? 'sem rótulo'}</div>
                           </div>
                         );
                       }
@@ -256,6 +255,7 @@ export default function DetalheConversaPage() {
                     dataKey="value" 
                     stroke="#4F46E5" 
                     strokeWidth={3}
+                    isAnimationActive={false}
                     dot={(props: any) => {
                       const { cx, cy, payload } = props;
                       if (payload.isPiorMomento) {
@@ -373,9 +373,6 @@ export default function DetalheConversaPage() {
                     ) : (
                       <>
                         <span className="font-label-sm text-[11px] text-outline uppercase">Atendimento</span>
-                        <div className="flex items-center gap-2">
-                          <span className="font-label-md text-xs font-semibold text-outline">14:{(30 + idx).toString().padStart(2, '0')}</span>
-                        </div>
                       </>
                     )}
                   </div>

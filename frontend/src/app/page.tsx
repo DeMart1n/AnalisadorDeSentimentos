@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, MetricasResponse, ConversaListResponse, EMOCOES } from '@/lib/api';
 import { AppLayout } from '@/components/AppLayout';
 import Link from 'next/link';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend } from 'recharts';
 
 export default function DashboardPage() {
   // 1. Buscar métricas agregadas (Dashboard)
@@ -30,8 +30,8 @@ export default function DashboardPage() {
   // =======================
   
   // Distribuição geral
-  const total = metricas?.total_conversas || 0;
-  const dist = metricas?.distribuicao || { positivo: 0, negativo: 0, neutro: 0 };
+  // a API omite o rótulo que não tem nenhuma mensagem
+  const dist = { positivo: 0, negativo: 0, neutro: 0, ...metricas?.distribuicao };
   const classificados = dist.positivo + dist.negativo + dist.neutro;
 
   const pctPositivo = classificados ? ((dist.positivo / classificados) * 100).toFixed(1) : '0.0';
@@ -51,13 +51,6 @@ export default function DashboardPage() {
     return { ...e, n, pct: msgsComEmocao ? (n / msgsComEmocao) * 100 : 0 };
   });
 
-  // Modelos de IA
-  const modelos = metricas?.modelos;
-  const barData = modelos ? modelos.modelos.map(m => ({
-    name: m.nome === 'bertimbau' ? 'BERTimbau' : m.nome === 'classico' ? 'ML Clássico' : 'Léxico',
-    F1_Macro: Number((m.f1_macro * 100).toFixed(1))
-  })) : [];
-
   // Tabela de Críticos (Client-side filter based on fetched conversations)
   const conversasCriticas = conversasData?.conversas
     .filter(c => c.indicadores && c.indicadores.delta < 0)
@@ -71,14 +64,14 @@ export default function DashboardPage() {
       <section aria-label="Indicadores Chave" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md mb-space-xl">
         <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg flex flex-col justify-between shadow-sm hover:border-outline transition-all">
           <div className="flex items-center justify-between text-on-surface-variant">
-            <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">Total Analisado</span>
+            <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">Mensagens Analisadas</span>
             <span className="material-symbols-outlined text-primary">forum</span>
           </div>
           <div className="my-space-sm">
-            <span className="font-display-kpi text-display-kpi text-on-surface font-bold">{loadingMetricas ? '...' : total}</span>
+            <span className="font-display-kpi text-display-kpi text-on-surface font-bold">{loadingMetricas ? '...' : classificados.toLocaleString('pt-BR')}</span>
           </div>
           <div className="flex items-center gap-1.5 text-label-sm font-label-sm text-outline">
-            <span>conversas processadas pela IA</span>
+            <span>de clientes, classificadas pela IA</span>
           </div>
         </div>
         
@@ -91,7 +84,7 @@ export default function DashboardPage() {
             <span className="font-display-kpi text-display-kpi text-on-surface font-bold">{pctPositivo}%</span>
           </div>
           <div className="text-label-sm font-label-sm text-outline">
-            <strong className="text-on-surface">{dist.positivo}</strong> conversas favoráveis
+            <strong className="text-on-surface">{dist.positivo.toLocaleString('pt-BR')}</strong> mensagens positivas
           </div>
         </div>
 
@@ -104,7 +97,7 @@ export default function DashboardPage() {
             <span className="font-display-kpi text-display-kpi text-on-surface font-bold">{pctNegativo}%</span>
           </div>
           <div className="text-label-sm font-label-sm text-outline">
-            <strong className="text-on-surface">{dist.negativo}</strong> conversas desfavoráveis
+            <strong className="text-on-surface">{dist.negativo.toLocaleString('pt-BR')}</strong> mensagens negativas
           </div>
         </div>
 
@@ -117,17 +110,17 @@ export default function DashboardPage() {
             <span className="font-display-kpi text-display-kpi text-on-surface font-bold">{pctNeutro}%</span>
           </div>
           <div className="text-label-sm font-label-sm text-outline">
-            <strong className="text-on-surface">{dist.neutro}</strong> conversas imparciais
+            <strong className="text-on-surface">{dist.neutro.toLocaleString('pt-BR')}</strong> mensagens neutras
           </div>
         </div>
       </section>
 
-      {/* 2. GRÁFICOS (Distribuição e Modelos) */}
+      {/* 2. GRÁFICOS (Distribuição e Emoções) */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-space-lg mb-space-xl">
         {/* Gráfico 1: Distribuição */}
         <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg shadow-sm flex flex-col h-96">
           <div className="pb-space-md border-b border-outline-variant mb-space-sm">
-            <h2 className="font-headline-md text-headline-md text-on-surface font-bold">Distribuição de Sentimento Final</h2>
+            <h2 className="font-headline-md text-headline-md text-on-surface font-bold">Sentimento das Mensagens</h2>
           </div>
           <div className="flex-1 min-h-0 relative">
             {classificados === 0 && !loadingMetricas ? (
@@ -152,7 +145,7 @@ export default function DashboardPage() {
                     ))}
                   </Pie>
                   <RechartsTooltip 
-                    formatter={(value: any) => [`${value} conversas`, 'Volume']}
+                    formatter={(value: any) => [`${value} mensagens`, 'Volume']}
                     contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
                   />
                   <Legend verticalAlign="bottom" height={36} iconType="circle" />
@@ -162,40 +155,8 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Gráfico 2: Desempenho dos Modelos (F1 Score) */}
+        {/* Emoções nas mensagens */}
         <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg shadow-sm flex flex-col h-96">
-          <div className="pb-space-md border-b border-outline-variant mb-space-sm">
-            <h2 className="font-headline-md text-headline-md text-on-surface font-bold">Acurácia do Motor de IA (F1-Score)</h2>
-            <p className="text-body-sm text-outline mt-1">Comparativo de performance entre as abordagens de classificação</p>
-          </div>
-          <div className="flex-1 min-h-0 relative">
-            {!modelos && !loadingMetricas ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-                <span className="material-symbols-outlined text-outline text-4xl mb-2 opacity-50">analytics</span>
-                <p className="text-on-surface-variant font-label-md">Modelos ainda não avaliados</p>
-                <p className="text-outline text-body-sm mt-1">O backend requer rótulos manuais para gerar a matriz de confusão e exibir as métricas de eficácia.</p>
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={barData} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 12 }} dy={10} />
-                  <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 12 }} tickFormatter={(val) => `${val}%`} />
-                  <RechartsTooltip 
-                    cursor={{ fill: '#F1F5F9' }}
-                    formatter={(value: any) => [`${value}%`, 'F1-Macro']}
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
-                  />
-                  <Bar dataKey="F1_Macro" fill="#4F46E5" radius={[4, 4, 0, 0]} maxBarSize={50} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Emoções nas mensagens */}
-      <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg shadow-sm mb-space-xl">
         <div className="pb-space-md border-b border-outline-variant mb-space-md">
           <h2 className="font-headline-md text-headline-md text-on-surface font-bold">Emoções nas Mensagens dos Clientes</h2>
           <p className="text-body-sm text-outline mt-1">
@@ -219,6 +180,7 @@ export default function DashboardPage() {
             ))}
           </ul>
         )}
+        </div>
       </section>
 
       {/* 3. CASOS CRÍTICOS */}
