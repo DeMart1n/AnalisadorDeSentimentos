@@ -121,6 +121,8 @@ Leitura: o transformer supera o TF-IDF, mas por 2,9 pontos de F1 macro — muito
 24,7 pontos entre léxico e TF-IDF. O ganho concentra-se no neutro (0.56 → 0.60), que segue
 sendo a classe difícil nos três degraus. Antes de buscar arquitetura maior, testar 2 épocas
 e max_len maior; o custo/benefício do degrau 3 é o resultado mais interessante para o artigo.
+Atualização: retreinado em 13/10 → F1 macro 0,768 (+3,4 sobre o TF-IDF). 2 épocas testadas:
+0,766, sem ganho. `max_len` 256 segue não testado.
 
 ## 9. Ordem de execução
 

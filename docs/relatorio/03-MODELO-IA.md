@@ -206,24 +206,22 @@ Esse segundo ponto é a evidência quantitativa da limitação declarada: **rati
 não é ausência de sentimento**. Um review nota 3 contém elogio e reclamação, e o modelo tem que
 decidir por um. O erro é do rótulo, não do classificador.
 
-**Degrau 3 — BERTimbau**
+**Degrau 3 — BERTimbau** (produção, retreinado em 13/10)
 
-F1 macro 0,764 · F1 neutro 0,600 · acurácia 0,790.
-
-> A matriz de confusão do BERTimbau **não está em `models/metricas.json`** — a última execução
-> de `avaliar --salvar` incluiu apenas léxico e clássico. Os números vêm da execução do treino
-> registrada na spec. É a lacuna mais barata de fechar do projeto inteiro.
+F1 macro 0,768 · F1 neutro 0,605 · acurácia 0,789. Matriz (linhas = verdadeiro; positivo,
+negativo, neutro): [3.799, 111, 779], [50, 4.246, 489], [602, 629, 1.910]. F1 por classe:
+positivo 0,831, negativo 0,869, neutro 0,605. Detalhes em [RESULTADOS.md](../RESULTADOS.md).
 
 ### Significância estatística (McNemar exato, pareado)
 
 | Comparação | Só A acerta | Só B acerta | p | Veredito |
 |---|---|---|---|---|
-| léxico × clássico | 1.343 | 4.584 | < 0,0001 | clássico supera |
-| léxico × BERTimbau | — | — | < 0,0001 | BERTimbau supera |
-| clássico × BERTimbau | — | — | < 0,0001 | BERTimbau supera |
+| léxico × clássico | 1.343 | 4.582 | < 0,0001 | clássico supera |
+| léxico × BERTimbau | 1.139 | 4.799 | < 0,0001 | BERTimbau supera |
+| clássico × BERTimbau | 603 | 1.024 | ≈ 1e-25 | BERTimbau supera |
 
 Os três pares se sustentam. Vale registrar o que isso **não** significa: com n = 12.615,
-+2,9 pontos de F1 macro é uma diferença **real e pequena**. O teste confirma que o BERTimbau é
++3,4 pontos de F1 macro é uma diferença **real e pequena**. O teste confirma que o BERTimbau é
 melhor; ele não diz que a diferença compense o custo.
 
 (As contagens de discordância dos pares com BERTimbau voltam ao `metricas.json` quando o
@@ -263,9 +261,10 @@ reconstrutível.
 
 ## 7. Experimentos pendentes, por custo/benefício
 
-1. **Reavaliar e regravar `metricas.json` com os três degraus.** Fecha a lacuna da matriz do
-   BERTimbau e do McNemar completo, e conserta o que a API serve. Custo: uma execução.
-2. **2 épocas.** O padrão do código já é 2; o resultado atual é de 1. Custo ~46 min.
+1. ~~Reavaliar e regravar `metricas.json` com os três degraus.~~ **Feito:** matriz e McNemar
+   do BERTimbau estão em `models/metricas.json` e em [RESULTADOS.md](../RESULTADOS.md).
+2. ~~2 épocas.~~ **Feito (out/2026):** F1 macro 0,766 contra 0,768 de 1 época
+   (`models/metricas-2ep.json`). Mais épocas não é a alavanca.
 3. **`max_len` 256.** Mede quanto o truncamento de reviews longos de b2w está custando.
 4. **Conjunto de teste anotado pelo grupo**, com guia de anotação e Kappa. Único item que ataca
    a limitação nº 2, e o mais caro.

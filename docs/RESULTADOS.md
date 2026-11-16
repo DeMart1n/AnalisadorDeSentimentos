@@ -15,7 +15,7 @@ Metodologia, hiperparâmetros e limitações do dado em [TREINAMENTO.md](TREINAM
 | 3. BERTimbau (1 época) | **0,764** | 0,600 | 0,790 | 46 min em MPS |
 
 > **Atualização (13/10 e 11/11/2026):** o BERTimbau foi retreinado em 13/10 (1 época, 71,1 min em
-> MPS) e tem **F1 macro 0,768 · F1 neutro 0,605 · acurácia 0,789** — +3,4 pontos sobre o TF-IDF.
+> MPS) e tem **F1 macro 0,768 · F1 neutro 0,605 · acurácia 0,789** — +3,4 pontos sobre o TF-IDF. Matriz e McNemar abaixo são deste modelo.
 > É o modelo de `models/metricas.json` e o que roda em produção, em int8 via ONNX (0,768 na
 > bancada; fp32 0,769). A tabela e a análise abaixo são da primeira rodada (0,764) e continuam
 > valendo na leitura qualitativa.
@@ -91,14 +91,31 @@ Esse segundo ponto é a evidência quantitativa da limitação declarada na spec
 ambivalente, não é ausência de sentimento**. Um review nota 3 contém elogio e reclamação, e o
 modelo tem que decidir por um dos dois. O erro é do rótulo, não do classificador.
 
-### Degrau 3 — BERTimbau
+### Degrau 3 — BERTimbau (modelo de produção, 13/10)
 
-F1 macro 0,764 · F1 neutro 0,600 · acurácia 0,790.
+F1 macro 0,768 · F1 neutro 0,605 · acurácia 0,789 (`models/metricas.json`).
 
-> A matriz de confusão do BERTimbau **não está em `models/metricas.json`**: a última execução
-> de `avaliar --salvar` incluiu apenas léxico e clássico. Os números acima vêm da execução do
-> treino registrada na spec. Reexecutar `avaliar --modelos lexico classico bertimbau --salvar`
-> para fechar essa lacuna — é o item 3 dos experimentos pendentes.
+|  | → positivo | → negativo | → neutro |
+|---|---|---|---|
+| **positivo** | **3.799** | 111 | 779 |
+| **negativo** | 50 | **4.246** | 489 |
+| **neutro** | 602 | 629 | **1.910** |
+
+| Classe | Precisão | Recall | F1 |
+|---|---|---|---|
+| positivo | 0,854 | 0,810 | 0,831 |
+| negativo | 0,852 | 0,887 | 0,869 |
+| neutro | 0,601 | 0,608 | 0,605 |
+
+O padrão do TF-IDF se repete, mais limpo: entre os polos sobram 161 erros (1,7%), e o neutro
+continua sendo para onde vão e de onde vêm os erros. O ganho sobre o TF-IDF está nos três rótulos,
+mais no neutro (+4,6 pontos) e no negativo (+2,6).
+
+### 2 épocas (experimento de outubro/2026)
+
+Mesmo treino com 2 épocas (`models/metricas-2ep.json`, pesos em `models/bertimbau-2ep/`):
+**F1 macro 0,766**, neutro 0,601, acurácia 0,787, abaixo da 1 época em todos os números. A
+segunda época não ajuda; o modelo de produção continua o de 1 época.
 
 ## Significância estatística (McNemar)
 
@@ -106,16 +123,13 @@ Teste exato pareado sobre o mesmo conjunto de teste, contando apenas onde os mod
 
 | Comparação | Só A acerta | Só B acerta | p | Veredito |
 |---|---|---|---|---|
-| léxico × clássico | 1.343 | 4.584 | < 0,0001 | clássico supera |
-| léxico × BERTimbau | — | — | < 0,0001 | BERTimbau supera |
-| clássico × BERTimbau | — | — | < 0,0001 | BERTimbau supera |
+| léxico × clássico | 1.343 | 4.582 | < 0,0001 | clássico supera |
+| léxico × BERTimbau | 1.139 | 4.799 | < 0,0001 | BERTimbau supera |
+| clássico × BERTimbau | 603 | 1.024 | ≈ 1e-25 | BERTimbau supera |
 
 Os três pares se sustentam estatisticamente. Vale registrar o que isso significa e o que não
-significa: com n = 12.615, **+2,9 pontos de F1 macro é uma diferença real e pequena**. O teste
+significa: com n = 12.615, **+3,4 pontos de F1 macro é uma diferença real e pequena**. O teste
 confirma que o BERTimbau é melhor; ele não diz que a diferença compense o custo.
-
-(Os pares com BERTimbau vêm da execução registrada na spec; as contagens de discordância
-voltam ao `metricas.json` quando o comando for reexecutado com os três degraus.)
 
 ## O que estes números *não* medem
 

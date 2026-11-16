@@ -98,7 +98,7 @@ def refresh(request):
         return JsonResponse({"erro": e.args[0]}, status=400)
 
 
-@csrf_exempt  # ponytail: app local sem autenticação nem sessão. Reativar CSRF quando entrar auth ou dado real de empresa.
+@csrf_exempt  # auth por JWT no header, sem sessão: não há cookie para um ataque CSRF usar
 @require_POST
 @admin_required
 def upload(request):

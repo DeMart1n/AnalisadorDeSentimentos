@@ -33,7 +33,7 @@ mensagens anotadas; o alvo são ~200) e preparar o deploy (ver [visão geral](do
 
 | Degrau | F1 macro | F1 neutro | Acurácia |
 |---|---|---|---|
-| 1. Léxico | 0,488 | 0,32 | 0,50 |
+| 1. Léxico | 0,489 | 0,32 | 0,50 |
 | 2. TF-IDF + LR | 0,735 | 0,56 | 0,76 |
 | 3. BERTimbau (1 época) | **0,768** | 0,605 | 0,789 |
 
@@ -84,7 +84,8 @@ aponta para a API). Telas: login, dashboard, conversas, conversa e upload (só `
 Acesse a documentação interativa em: **http://localhost:8000/api/docs** (Scalar) ou a especificação em **http://localhost:8000/api/openapi.yaml**.
 
 ```bash
-curl -F arquivo=@conversas.csv -F fonte=piloto http://localhost:8000/api/upload
+TOKEN=$(curl -s -X POST http://localhost:8000/api/login -H 'Content-Type: application/json' -d '{"email":"admin@exemplo.com","password":"..."}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+curl -H "Authorization: Bearer $TOKEN" -F arquivo=@conversas.csv -F fonte=piloto http://localhost:8000/api/upload   # só ADMIN
 curl http://localhost:8000/api/conversas
 curl http://localhost:8000/api/conversas/1
 curl http://localhost:8000/api/metricas

@@ -232,9 +232,9 @@ Estas não são bugs. São o resultado a reportar no artigo.
 
 Em ordem de custo/benefício, antes de considerar arquitetura maior:
 
-1. **2 épocas** — o padrão do código já é 2; o resultado atual é de 1. Custo: ~46 min.
+1. ~~2 épocas~~ — **feito:** F1 macro 0,766 contra 0,768 de 1 época (`models/metricas-2ep.json`).
 2. **`max_len` 256** — mede quanto o truncamento de reviews longos de b2w está custando.
-3. **Reavaliar e regravar `metricas.json` com os três degraus.** O arquivo em disco hoje tem só
-   léxico e clássico: a última execução com `--salvar` não incluiu o BERTimbau.
+3. ~~Reavaliar e regravar `metricas.json` com os três degraus~~ — **feito:** os três degraus e o
+   McNemar completo estão em `models/metricas.json`.
 4. **Conjunto de teste anotado pelo grupo**, com guia de anotação e Kappa entre anotadores.
    É o único item que ataca a limitação nº 2, e o mais caro.
