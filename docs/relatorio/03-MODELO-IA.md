@@ -224,8 +224,6 @@ Os três pares se sustentam. Vale registrar o que isso **não** significa: com n
 +3,4 pontos de F1 macro é uma diferença **real e pequena**. O teste confirma que o BERTimbau é
 melhor; ele não diz que a diferença compense o custo.
 
-(As contagens de discordância dos pares com BERTimbau voltam ao `metricas.json` quando o
-comando for reexecutado com os três degraus.)
 
 ## 5. Limitações declaradas — não são bugs, são o resultado a reportar
 
