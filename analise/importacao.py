@@ -11,6 +11,7 @@
 import csv
 import io
 import json
+import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 from django.db import transaction
 from django.utils.dateparse import parse_datetime
@@ -26,6 +27,7 @@ ROTULOS_VALIDOS = {r for r, _ in ROTULOS}
 PAPEIS_USUARIO = {"usuario", "cliente", "user", "customer", "consumidor", "client"}
 PAPEIS_ATENDENTE = {"atendente", "agente", "operador", "atendimento", "support", "analista", "agent"}
 PAPEIS_SISTEMA = {"sistema", "bot", "ura", "system", "ia", "virtual", "notificacao"}
+_PALAVRA_SISTEMA = re.compile(r"\bura\b|bot\b")
 
 MAPA_ALIASES = {
     "conversa_id": ["conversa_id", "conversa", "chat_id", "ticket_id", "protocolo", "id_conversa", "session_id"],
@@ -81,27 +83,20 @@ def _resolver_papel(autor: Optional[str], origem: Optional[str]) -> Optional[str
     autor_limpo = autor.strip().lower() if autor else ""
     origem_limpo = origem.strip().lower() if origem else ""
 
-    # Se autor ou origem contiverem indicadores claros de bot ou sistema
-    if autor_limpo in PAPEIS_SISTEMA or "bot" in autor_limpo or "ura" in autor_limpo:
+    # papel explícito vence: "cliente" na origem é cliente, mesmo que o nome seja "Thiago Moura"
+    for valor in (origem_limpo, autor_limpo):
+        if valor in PAPEIS_SISTEMA:
+            return "sistema"
+        if valor in PAPEIS_USUARIO:
+            return "usuario"
+        if valor in PAPEIS_ATENDENTE:
+            return "atendente"
+        if valor in AUTORES_VALIDOS:
+            return valor
+
+    # bot/URA só como palavra ("URA Bot", "Chatbot"): substring pegava sobrenomes como Moura e Laura
+    if any(_PALAVRA_SISTEMA.search(v) for v in (autor_limpo, origem_limpo)):
         return "sistema"
-    if origem_limpo in PAPEIS_SISTEMA or "bot" in origem_limpo or "ura" in origem_limpo:
-        return "sistema"
-
-    # Verificar correspondência direta de papéis conhecidos
-    if origem_limpo in PAPEIS_USUARIO:
-        return "usuario"
-    if origem_limpo in PAPEIS_ATENDENTE:
-        return "atendente"
-
-    if autor_limpo in PAPEIS_USUARIO:
-        return "usuario"
-    if autor_limpo in PAPEIS_ATENDENTE:
-        return "atendente"
-
-    if autor_limpo in AUTORES_VALIDOS:
-        return autor_limpo
-    if origem_limpo in AUTORES_VALIDOS:
-        return origem_limpo
 
     # Se autor é o nome de um atendente/cliente e a origem dá a pista do papel
     if origem_limpo:
