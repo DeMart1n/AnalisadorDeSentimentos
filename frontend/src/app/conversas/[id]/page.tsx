@@ -73,7 +73,6 @@ export default function DetalheConversaPage() {
 
   const rotuladas = userMsgs.filter(m => m.rotulo);
   const primeira = rotuladas[0];
-  const ultima = rotuladas[rotuladas.length - 1];
 
   // pior_momento conta só as mensagens do cliente com rótulo (analise/indicadores.py)
   const piorMensagem = indicadores?.pior_momento ? rotuladas[indicadores.pior_momento - 1] : null;
@@ -195,7 +194,7 @@ export default function DetalheConversaPage() {
                 <span className="font-display-kpi text-[32px] font-bold text-[#ef4444] leading-none block mb-2">
                   Msg #{indicadores.pior_momento}
                 </span>
-                <p className="text-xs text-[#9f1239] font-medium border-t border-[#fecdd3] pt-2 line-clamp-2">"{piorMensagem.texto}"</p>
+                <p className="text-xs text-[#9f1239] font-medium border-t border-[#fecdd3] pt-2 line-clamp-2">&ldquo;{piorMensagem.texto}&rdquo;</p>
               </div>
             ) : (
               <div className="bg-surface-container-lowest rounded-xl border border-outline-variant p-space-lg shadow-sm flex flex-col justify-between">
@@ -213,7 +212,7 @@ export default function DetalheConversaPage() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-4 border-b border-outline-variant mb-6">
               <div>
                 <h2 className="font-headline-md text-lg text-on-surface font-bold">Evolução Temporal do Sentimento <span className="text-sm font-normal text-outline ml-2">(Mensagem 1 à Mensagem {userMsgs.length})</span></h2>
-                <p className="text-sm text-outline mt-1">Trajetória emocional computada por análise semântica em tempo real</p>
+                <p className="text-sm text-outline mt-1">Polaridade de cada mensagem do cliente, na ordem da conversa, classificada pelo modelo na importação</p>
               </div>
               <div className="flex items-center gap-4 text-xs font-semibold mt-4 sm:mt-0">
                 <div className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#10b981]"></span>+1.0 Positivo</div>
@@ -241,7 +240,7 @@ export default function DetalheConversaPage() {
                                 Ponto de Virada ({data.name})
                               </div>
                             )}
-                            <div className="text-gray-300 italic mb-2 line-clamp-3">"{data.rawName}"</div>
+                            <div className="text-gray-300 italic mb-2 line-clamp-3">&ldquo;{data.rawName}&rdquo;</div>
                             <div className="text-gray-400 text-xs capitalize">{data.rotulo ?? 'sem rótulo'}</div>
                           </div>
                         );
@@ -256,8 +255,8 @@ export default function DetalheConversaPage() {
                     stroke="#4F46E5" 
                     strokeWidth={3}
                     isAnimationActive={false}
-                    dot={(props: any) => {
-                      const { cx, cy, payload } = props;
+                    dot={(props: { cx?: number; cy?: number; payload: (typeof chartData)[number] }) => {
+                      const { cx = 0, cy = 0, payload } = props;
                       if (payload.isPiorMomento) {
                         return (
                           <svg x={cx - 10} y={cy - 10} width={20} height={20} viewBox="0 0 20 20" className="overflow-visible">

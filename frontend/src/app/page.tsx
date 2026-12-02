@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { api, MetricasResponse, ConversaListResponse, EMOCOES } from '@/lib/api';
+import { api, MetricasResponse, ConversaListResponse, ConversaListItem, EMOCOES } from '@/lib/api';
 import { AppLayout } from '@/components/AppLayout';
 import Link from 'next/link';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend } from 'recharts';
@@ -51,11 +51,13 @@ export default function DashboardPage() {
     return { ...e, n, pct: msgsComEmocao ? (n / msgsComEmocao) * 100 : 0 };
   });
 
-  // Tabela de Críticos (Client-side filter based on fetched conversations)
-  const conversasCriticas = conversasData?.conversas
-    .filter(c => c.indicadores && c.indicadores.delta < 0)
-    .sort((a, b) => (a.indicadores!.delta) - (b.indicadores!.delta))
-    .slice(0, 5) || [];
+  // Requerem atenção: o cliente saiu negativo ou saiu pior do que entrou.
+  // Primeiro quem saiu negativo, depois a maior piora.
+  const saiuNegativo = (c: ConversaListItem) => c.indicadores!.encerramento === 'negativo';
+  const conversasCriticas = (conversasData?.conversas ?? [])
+    .filter(c => c.indicadores && (saiuNegativo(c) || c.indicadores.delta < 0))
+    .sort((a, b) => Number(saiuNegativo(b)) - Number(saiuNegativo(a)) || a.indicadores!.delta - b.indicadores!.delta)
+    .slice(0, 5);
 
   return (
     <AppLayout title="Dashboard de Sentimentos" subtitle="Visão consolidada da experiência emocional dos clientes">
@@ -145,7 +147,7 @@ export default function DashboardPage() {
                     ))}
                   </Pie>
                   <RechartsTooltip 
-                    formatter={(value: any) => [`${value} mensagens`, 'Volume']}
+                    formatter={(value) => [`${value} mensagens`, 'Volume']}
                     contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
                   />
                   <Legend verticalAlign="bottom" height={36} iconType="circle" />
@@ -192,7 +194,7 @@ export default function DashboardPage() {
             </div>
             <div>
               <h2 className="font-headline-sm text-headline-sm text-on-surface">Conversas que requerem atenção</h2>
-              <p className="font-body-sm text-body-sm text-outline">Casos críticos com detecção de queda abrupta de sentimento durante a sessão</p>
+              <p className="font-body-sm text-body-sm text-outline">Conversas em que o cliente saiu negativo ou pior do que entrou</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -218,7 +220,7 @@ export default function DashboardPage() {
               {loadingConversas ? (
                 <tr><td colSpan={5} className="text-center py-8 text-outline">Carregando conversas...</td></tr>
               ) : conversasCriticas.length === 0 ? (
-                <tr><td colSpan={5} className="text-center py-8 text-on-surface-variant font-medium">Nenhuma conversa com queda crítica de sentimento detectada.</td></tr>
+                <tr><td colSpan={5} className="text-center py-8 text-on-surface-variant font-medium">Nenhuma conversa terminou negativa ou pior do que começou.</td></tr>
               ) : (
                 conversasCriticas.map(c => (
                   <tr key={c.id} className="hover:bg-surface-container-low/60 transition-colors group">
@@ -238,7 +240,7 @@ export default function DashboardPage() {
                     <td className="py-3.5 px-space-md">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ef4444] text-white font-label-sm font-semibold text-xs shadow-sm">
                         <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                        Atrito Detectado (Delta {c.indicadores?.delta})
+                        {c.indicadores!.delta < 0 ? `Piorou (${c.indicadores!.delta})` : 'Saiu negativo'}
                       </span>
                     </td>
                     <td className="py-3.5 px-space-lg text-right">

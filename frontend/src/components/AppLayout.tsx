@@ -28,12 +28,6 @@ export function AppLayout({ children, title, subtitle }: { children: ReactNode, 
               <span className="text-on-surface font-semibold">{title || 'Página'}</span>
             </div>
           </div>
-          <div className="flex items-center gap-space-sm">
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="text-[11px] font-medium text-emerald-800 tracking-wider">MOTOR IA ONLINE</span>
-            </div>
-          </div>
         </header>
 
         <main className="flex-1 px-margin-desktop py-space-xl max-w-[1500px] w-full mx-auto space-y-space-xl">
