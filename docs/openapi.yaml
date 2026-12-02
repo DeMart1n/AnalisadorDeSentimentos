@@ -482,6 +482,43 @@ paths:
                       f1_macro: 0.7640
                       matriz: [[3800, 120, 773], [60, 4200, 525], [510, 550, 2077]]
 
+  /fontes:
+    get:
+      tags:
+        - Métricas
+      summary: Histórico de importações
+      description: |
+        Uma linha por fonte importada (nome do arquivo), da importação mais recente para a mais antiga,
+        com o total de conversas e quantas mensagens do cliente já foram classificadas.
+      operationId: listarFontes
+      responses:
+        '200':
+          description: Fontes importadas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fontes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        fonte: {type: string}
+                        conversas: {type: integer}
+                        total_mensagens: {type: integer}
+                        mensagens_cliente: {type: integer}
+                        classificadas: {type: integer}
+                        importada_em: {type: string, format: date-time}
+              example:
+                fontes:
+                  - fonte: "atendimento-novembro"
+                    conversas: 90
+                    total_mensagens: 500
+                    mensagens_cliente: 310
+                    classificadas: 310
+                    importada_em: "2026-12-02T15:04:00Z"
+
   /openapi.yaml:
     get:
       tags:

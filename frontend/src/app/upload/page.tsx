@@ -3,10 +3,12 @@
 import { useState, useRef } from 'react';
 import { AppLayout } from '@/components/AppLayout';
 import { useAuth } from '@/lib/auth';
-import { api, UploadResponse, AnalisarResponse, StatusAnaliseResponse } from '@/lib/api';
+import { api, UploadResponse, AnalisarResponse, StatusAnaliseResponse, FonteImportada, ConversaListResponse } from '@/lib/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
+
+const COR_SENTIMENTO = { positivo: 'text-[#10b981]', negativo: 'text-[#ef4444]', neutro: 'text-[#64748b]' };
 
 export default function UploadPage() {
   const { user } = useAuth();
@@ -34,6 +36,23 @@ export default function UploadPage() {
   });
   const status = statusQuery.data;
 
+  // histórico real: uma linha por fonte importada; recarrega quando a classificação termina
+  const fontesQuery = useQuery({
+    queryKey: ['fontes', status?.estado],
+    queryFn: async () => (await api.get<{ fontes: FonteImportada[] }>('/fontes')).data.fontes,
+  });
+  const historico = (fontesQuery.data ?? []).slice(0, 5);
+
+  // resultado do arquivo recém-importado, mostrado aqui mesmo quando a classificação termina
+  const fonteImportada = uploadSuccess?.fonte;
+  const concluiu = status?.estado === 'concluido';
+  const resultadoQuery = useQuery({
+    queryKey: ['conversas', 'fonte', fonteImportada, status?.estado],
+    queryFn: async () =>
+      (await api.get<ConversaListResponse>('/conversas', { params: { fonte: fonteImportada, limite: 500 } })).data,
+    enabled: !!fonteImportada && concluiu,
+  });
+
   const uploadMutation = useMutation({
     mutationFn: async (selectedFile: File) => {
       const formData = new FormData();
@@ -48,6 +67,7 @@ export default function UploadPage() {
       setUploadError(null);
       queryClient.invalidateQueries({ queryKey: ['metricas'] });
       queryClient.invalidateQueries({ queryKey: ['conversas'] });
+      queryClient.invalidateQueries({ queryKey: ['fontes'] });
     },
     onError: (error: unknown) => {
       setUploadSuccess(null);
@@ -73,6 +93,7 @@ export default function UploadPage() {
       setUploadError(null);
       queryClient.invalidateQueries({ queryKey: ['metricas'] });
       queryClient.invalidateQueries({ queryKey: ['conversas'] });
+      queryClient.invalidateQueries({ queryKey: ['fontes'] });
     },
     onError: (error: unknown) => {
       if (axios.isAxiosError(error) && error.response?.data) {
@@ -114,12 +135,6 @@ export default function UploadPage() {
     }
   };
 
-  // Mocked History Data for UI Fidelity (as per Stitch Design)
-  const mockHistory = [
-    { id: 'LT-0982', date: 'Hoje, 09:41', file: 'conversas-acessozap-12.json', status: 'concluido', msgs: 1420 },
-    { id: 'LT-0981', date: 'Ontem, 16:30', file: 'historico-zendesk-q3.csv', status: 'concluido', msgs: 3050 },
-    { id: 'LT-0980', date: 'Ontem, 11:15', file: 'chat-bot-fallback.csv', status: 'erro', msgs: 0 },
-  ];
 
   return (
     <AppLayout 
@@ -135,7 +150,6 @@ export default function UploadPage() {
             <div className="bg-surface-container-lowest rounded-xl border border-outline-variant p-space-lg flex flex-col shadow-sm">
               <div className="flex items-center justify-between mb-space-md">
                 <h2 className="font-headline-sm text-headline-sm font-semibold text-on-surface">Nova Importação</h2>
-                <span className="text-xs font-semibold px-2 py-1 rounded bg-surface-container text-outline">Lim: 50MB</span>
               </div>
               
               {!file ? (
@@ -326,41 +340,85 @@ export default function UploadPage() {
                       </button>
                     </div>
                   </div>
+
+                  {/* Resultado por conversa do arquivo importado */}
+                  <div className="mt-4 rounded-lg border border-outline-variant overflow-hidden">
+                    <div className="px-4 py-2.5 bg-surface-container-low text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                      Resultado das {resultadoQuery.data?.total ?? '…'} conversas importadas
+                    </div>
+                    {resultadoQuery.isError && (
+                      <p className="px-4 py-3 text-sm text-red-700">Não foi possível carregar o resultado.</p>
+                    )}
+                    <div className="max-h-80 overflow-y-auto divide-y divide-surface-container">
+                      {resultadoQuery.data?.conversas.map((c) => (
+                        <button
+                          key={c.id}
+                          onClick={() => router.push(`/conversas/${c.id}`)}
+                          className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-surface-container-low transition-colors"
+                        >
+                          <span className="font-mono text-sm font-semibold text-on-surface truncate">#{c.origem_id}</span>
+                          {c.indicadores ? (
+                            <span className="flex items-center gap-1.5 text-xs font-semibold capitalize shrink-0">
+                              <span className={COR_SENTIMENTO[c.indicadores.abertura]}>{c.indicadores.abertura}</span>
+                              <span className="material-symbols-outlined text-[14px] text-outline">arrow_forward</span>
+                              <span className={COR_SENTIMENTO[c.indicadores.encerramento]}>{c.indicadores.encerramento}</span>
+                            </span>
+                          ) : (
+                            <span className="text-xs text-outline shrink-0">sem mensagens de cliente</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
           )}
         </div>
 
-        {/* Coluna Secundária: Histórico (Mock Visual) */}
+        {/* Coluna Secundária: Histórico de importações (GET /api/fontes) */}
         <div className="xl:col-span-1 bg-surface-container-lowest rounded-xl border border-outline-variant p-space-lg shadow-sm">
           <div className="flex items-center gap-2 mb-space-md pb-space-sm border-b border-outline-variant">
             <span className="material-symbols-outlined text-outline">history</span>
             <h2 className="font-headline-sm text-lg font-semibold text-on-surface">Histórico Recente</h2>
           </div>
-          
+
           <div className="flex flex-col gap-4">
-            {mockHistory.map((item) => (
-              <div key={item.id} className="flex flex-col gap-2 p-3 rounded-lg border border-surface-container-high bg-surface hover:bg-surface-container-lowest transition-colors group">
-                <div className="flex justify-between items-start">
-                  <span className="font-mono text-xs font-bold text-outline group-hover:text-primary transition-colors">#{item.id}</span>
-                  <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${item.status === 'concluido' ? 'bg-[#ecfdf5] text-[#10b981]' : 'bg-[#fff1f2] text-[#ef4444]'}`}>
-                    {item.status}
-                  </span>
+            {fontesQuery.isError && <p className="text-sm text-outline">Não foi possível carregar o histórico.</p>}
+            {fontesQuery.isSuccess && historico.length === 0 && (
+              <p className="text-sm text-outline">Nenhum arquivo importado ainda.</p>
+            )}
+            {historico.map((item) => {
+              const concluido = item.mensagens_cliente > 0 && item.classificadas === item.mensagens_cliente;
+              return (
+                <div key={item.fonte} className="flex flex-col gap-2 p-3 rounded-lg border border-surface-container-high bg-surface">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="font-medium text-sm text-on-surface truncate" title={item.fonte}>{item.fonte}</span>
+                    <span className={`shrink-0 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${concluido ? 'bg-[#ecfdf5] text-[#10b981]' : 'bg-[#fffbeb] text-[#b45309]'}`}>
+                      {concluido ? 'concluído' : 'pendente'}
+                    </span>
+                  </div>
+                  <div className="text-xs text-outline">
+                    {item.conversas} conversas • {item.classificadas} de {item.mensagens_cliente} mensagens classificadas
+                  </div>
+                  <div className="flex justify-between items-center mt-1">
+                    <span className="text-xs text-outline">
+                      {new Date(item.importada_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                    <span className="text-xs font-semibold text-on-surface-variant flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">chat</span> {item.total_mensagens}
+                    </span>
+                  </div>
                 </div>
-                <div className="font-medium text-sm text-on-surface truncate" title={item.file}>{item.file}</div>
-                <div className="flex justify-between items-center mt-1">
-                  <span className="text-xs text-outline">{item.date}</span>
-                  <span className="text-xs font-semibold text-on-surface-variant flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[14px]">chat</span> {item.msgs}
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          
-          <button className="w-full mt-4 py-2 text-xs font-bold text-primary hover:bg-primary/10 rounded transition-colors uppercase tracking-wider">
-            Ver Todo o Histórico
+
+          <button
+            onClick={() => router.push('/conversas')}
+            className="w-full mt-4 py-2 text-xs font-bold text-primary hover:bg-primary/10 rounded transition-colors uppercase tracking-wider"
+          >
+            Ver Conversas
           </button>
         </div>
       </div>

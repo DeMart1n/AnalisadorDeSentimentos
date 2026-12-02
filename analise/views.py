@@ -6,7 +6,7 @@ from celery import group
 from celery.result import GroupResult
 from kombu.exceptions import OperationalError
 
-from django.db.models import Count
+from django.db.models import Count, Max, Q
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -242,6 +242,24 @@ def conversa(request, conversa_id):
             for m in mensagens
         ],
     })
+
+
+@require_GET
+def fontes(request):
+    """Histórico de importações: uma linha por fonte, a mais recente primeiro."""
+    do_cliente = Q(mensagens__autor=USUARIO)
+    linhas = (
+        Conversa.objects.values("fonte")
+        .annotate(
+            conversas=Count("id", distinct=True),
+            total_mensagens=Count("mensagens"),
+            mensagens_cliente=Count("mensagens", filter=do_cliente),
+            classificadas=Count("mensagens", filter=do_cliente & Q(mensagens__rotulo_pred__isnull=False)),
+            importada_em=Max("criada_em"),
+        )
+        .order_by("-importada_em", "fonte")
+    )
+    return JsonResponse({"fontes": list(linhas)})
 
 
 def _contagem_emocoes():

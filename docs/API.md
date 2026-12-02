@@ -382,6 +382,26 @@ O `metricas.json` em disco tem os três degraus (léxico 0,4885, clássico 0,734
 
 ---
 
+## `GET /api/fontes`
+
+Histórico de importações: uma linha por fonte (base importada), a mais recente primeiro. É o que alimenta o
+bloco "Histórico Recente" da tela de importação.
+
+```json
+{
+  "fontes": [
+    {"fonte": "piloto", "conversas": 2, "total_mensagens": 3, "mensagens_cliente": 2,
+     "classificadas": 2, "importada_em": "2026-12-02T14:08:31.120Z"}
+  ]
+}
+```
+
+`classificadas` conta as mensagens de cliente que já têm polaridade; a fonte está concluída quando é igual a
+`mensagens_cliente`. `importada_em` é a criação da conversa mais recente da fonte: reimportar o mesmo arquivo
+substitui as mensagens sem mudar essa data.
+
+---
+
 ## `GET /api/openapi.yaml`
 
 Retorna a especificação estática da API no padrão **OpenAPI 3.1** em formato YAML, contendo todos os esquemas de dados, exemplos, códigos de retorno e autenticação.

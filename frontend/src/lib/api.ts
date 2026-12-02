@@ -111,6 +111,15 @@ export interface MetricasResponse {
   } | null;
 }
 
+export interface FonteImportada {
+  fonte: string;
+  conversas: number;
+  total_mensagens: number;
+  mensagens_cliente: number;
+  classificadas: number;
+  importada_em: string;
+}
+
 export interface ApiErro {
   erro: string | string[];
   detalhes?: string[];

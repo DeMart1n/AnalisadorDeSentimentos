@@ -72,6 +72,17 @@ class ImportacaoTest(TestCase):
         self.assertEqual(msgs[1], (2, "atendente", "Ola [NOME] o seu saldo e 100 reais"))
         self.assertEqual(msgs[2], (3, "sistema", "Protocolo finalizado"))
 
+    def test_nome_com_ura_ou_bot_nao_vira_sistema(self):
+        csv_nomes = (
+            "conversa,seq,origem,autor,mensagem\n"
+            "chat_200,1,cliente,Thiago Moura,Estou esperando faz tempo\n"
+            "chat_200,2,atendente,Laura Botelho,Vou verificar\n"
+            "chat_200,3,,Chatbot Loja,Atendimento encerrado\n"
+        )
+        importar(csv_nomes, fonte="nomes")
+        autores = list(Conversa.objects.get(origem_id="chat_200").mensagens.values_list("autor", flat=True))
+        self.assertEqual(autores, ["usuario", "atendente", "sistema"])
+
     def test_fallback_ordenacao_sem_coluna_ordem(self):
         # Sem coluna de ordem/seq: ordenação automática pela linha ou timestamp
         csv_sem_ordem = (
@@ -356,6 +367,8 @@ from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from .indicadores import indicadores
+from datetime import timedelta
+from django.utils import timezone
 
 
 class IndicadoresTest(TestCase):
@@ -565,6 +578,26 @@ class ApiTest(TestCase):
         self.assertEqual(r.json()["emocoes"]["mensagens"], Mensagem.objects.filter(autor=USUARIO).count())
         self.assertEqual((emocoes["raiva"], emocoes["tristeza"], emocoes["alegria"]), (1, 1, 0))
         self.assertEqual(emocoes["neutro"], Mensagem.objects.filter(autor=USUARIO).count() - 1)
+
+    def test_fontes(self):
+        importar(CSV.replace("c1", "d1").replace("c2", "d2"), fonte="outra")
+        Mensagem.objects.filter(conversa__fonte="teste", autor=USUARIO).update(rotulo_pred="neutro")
+        fontes = {f["fonte"]: f for f in self.client.get("/api/fontes").json()["fontes"]}
+        self.assertEqual(set(fontes), {"teste", "outra"})
+        t = fontes["teste"]
+        self.assertEqual((t["conversas"], t["total_mensagens"], t["mensagens_cliente"], t["classificadas"]), (2, 3, 2, 2))
+        self.assertEqual(fontes["outra"]["classificadas"], 0)
+        # a importação mais recente vem primeiro (data forçada para não depender da ordem alfabética)
+        Conversa.objects.filter(fonte="teste").update(criada_em=timezone.now() + timedelta(days=1))
+        ordem = [f["fonte"] for f in self.client.get("/api/fontes").json()["fontes"]]
+        self.assertEqual(ordem, ["teste", "outra"])
+
+    def test_listar_conversas_filtra_por_fonte(self):
+        # a tela de importação mostra só as conversas do arquivo recém-importado
+        importar(CSV.replace("c1", "d1").replace("c2", "d2"), fonte="outra")
+        r = self.client.get("/api/conversas", {"fonte": "outra"}).json()
+        self.assertEqual(r["total"], 2)
+        self.assertEqual({c["fonte"] for c in r["conversas"]}, {"outra"})
 
     def test_openapi_spec(self):
         r = self.client.get("/api/openapi.yaml")
